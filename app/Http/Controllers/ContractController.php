@@ -10,25 +10,18 @@ use Carbon\Carbon;
 
 class ContractController extends Controller
 {
-    /**
-     * Menampilkan daftar semua kontrak (Soal 1 - List Data)
-     */
-    public function index()
+   public function index()
     {
-        // Mengambil semua data kontrak, diurutkan dari yang terbaru
-        // withCount() untuk menghitung berapa banyak jadwal angsuran yang dimiliki
-        $kontraks = Contract::withCount('jadwalAngsuran')
-                            ->latest()
-                            ->get();
-
-        return view('kontrak.index', compact('kontraks'));
+        $kontraks = auth()->user()->contracts()->withCount('jadwalAngsuran')->latest()->get();
+        return view('contract.index', compact('kontraks'));
     }
 
-    /**
-     * Menyimpan kontrak baru dan otomatis generate jadwal angsuran
-     */
     public function store(Request $request)
     {
+        if (!auth()->check()) {
+            return redirect()->route('login')->with('error', 'Silakan login terlebih dahulu untuk membuat kontrak.');
+        }
+
         $validated = $request->validate([
             'kontrak_no'  => 'required|string|unique:kontrak,kontrak_no|max:20',
             'client_name' => 'required|string|max:100',
@@ -43,6 +36,7 @@ class ContractController extends Controller
             $downPayment = $validated['otr'] * ( $validated['down_payment_percentage'] / 100 );
 
             $kontrak = Contract::create([
+                'user_id' => auth()->id(),
                 'kontrak_no'   => $validated['kontrak_no'],
                 'client_name'  => $validated['client_name'],
                 'otr'          => $validated['otr'],
@@ -94,5 +88,20 @@ class ContractController extends Controller
     public function create()
     {
         return view('contract.create');
+    }
+
+    public function payment($id)
+    {
+        // Cari data jadwal angsuran
+        $jadwal = InstallmentSchedule::findOrFail($id);
+        
+        // Update status pembayaran
+        $jadwal->update([
+            'is_paid' => true,
+            'tanggal_bayar' => Carbon::now(),
+        ]);
+
+        // Kembali ke halaman sebelumnya dengan pesan sukses
+        return back()->with('success', 'Tagihan Angsuran ke-' . $jadwal->angsuran_ke . ' berhasil dibayar!');
     }
 }

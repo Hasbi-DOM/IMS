@@ -15,6 +15,7 @@ class Contract extends Model
 
     // Kolom yang diizinkan untuk diisi secara massal (Mass Assignment)
     protected $fillable = [
+        'user_id',
         'kontrak_no',
         'client_name',
         'otr',
