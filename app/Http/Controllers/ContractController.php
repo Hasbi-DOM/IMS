@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Kontrak;
-use App\Models\JadwalAngsuran;
+use App\Models\Contract;
+use App\Models\InstallmentSchedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -17,7 +17,7 @@ class ContractController extends Controller
     {
         // Mengambil semua data kontrak, diurutkan dari yang terbaru
         // withCount() untuk menghitung berapa banyak jadwal angsuran yang dimiliki
-        $kontraks = Kontrak::withCount('jadwalAngsuran')
+        $kontraks = Contract::withCount('jadwalAngsuran')
                             ->latest()
                             ->get();
 
@@ -25,7 +25,7 @@ class ContractController extends Controller
     }
 
     /**
-     * Menyimpan kontrak baru dan otomatis generate jadwal angsuran (Soal 1)
+     * Menyimpan kontrak baru dan otomatis generate jadwal angsuran
      */
     public function store(Request $request)
     {
@@ -33,7 +33,8 @@ class ContractController extends Controller
             'kontrak_no'  => 'required|string|unique:kontrak,kontrak_no|max:20',
             'client_name' => 'required|string|max:100',
             'otr'         => 'required|numeric|min:1000',
-            'down_payment_percentage' => 'nullable|numeric|min:5',
+            'down_payment_percentage' => 'required|numeric|min:5|max:100',
+            'preview_angsuran' => 'required|numeric',
             'tenor_bulan' => 'required|integer|min:1',
         ]);
 
@@ -41,7 +42,7 @@ class ContractController extends Controller
         try {
             $downPayment = $validated['otr'] * ( $validated['down_payment_percentage'] / 100 );
 
-            $kontrak = Kontrak::create([
+            $kontrak = Contract::create([
                 'kontrak_no'   => $validated['kontrak_no'],
                 'client_name'  => $validated['client_name'],
                 'otr'          => $validated['otr'],
@@ -49,15 +50,13 @@ class ContractController extends Controller
                 'tenor_bulan'  => $validated['tenor_bulan'],
             ]);
 
-            $angsuranPerBulan = $kontrak->hitungAngsuranPerBulan();
-
             $tanggalJatuhTempoPertama = Carbon::now()->addMonth()->startOfMonth()->addDays(24);
 
             for ($i = 1; $i <= $kontrak->tenor_bulan; $i++) {
-                JadwalAngsuran::create([
+                InstallmentSchedule::create([
                     'kontrak_id'          => $kontrak->id,
                     'angsuran_ke'         => $i,
-                    'angsuran_per_bulan'  => round($angsuranPerBulan),
+                    'angsuran_per_bulan'  => round($validated['preview_angsuran']),
                     'tanggal_jatuh_tempo' => $tanggalJatuhTempoPertama->copy()->addMonths($i - 1),
                     'is_paid'             => false,
                     'tanggal_bayar'       => null,
@@ -73,8 +72,7 @@ class ContractController extends Controller
                 ], 201);
             }
 
-            return redirect()->route('kontrak.index')
-                             ->with('success', 'Kontrak berhasil dibuat & 18 bulan jadwal angsuran telah ter-generate!');
+            return redirect()->route('kontrak.show', $kontrak->id)->with('success', 'Kontrak berhasil dibuat dan jadwal angsuran telah digenerate.');
 
         } catch (\Exception $e) {
             DB::rollBack();
@@ -85,5 +83,16 @@ class ContractController extends Controller
             
             return back()->withInput()->with('error', 'Gagal membuat kontrak: ' . $e->getMessage());
         }
+    }
+
+    public function show($id)
+    {
+        $kontrak = Contract::with('jadwalAngsuran')->findOrFail($id);
+        return view('contract.show', compact('kontrak'));
+    }
+
+    public function create()
+    {
+        return view('contract.create');
     }
 }

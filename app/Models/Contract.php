@@ -34,15 +34,6 @@ class Contract extends Model
      */
     public function jadwalAngsuran(): HasMany
     {
-        return $this->hasMany(JadwalAngsuran::class, 'kontrak_id');
-    }
-
-    /**
-     * Helper untuk menghitung Angsuran Per Bulan 
-     */
-    public function hitungAngsuranPerBulan(): float
-    {
-        $pokokPinjaman = $this->otr - $this->down_payment;
-        return $pokokPinjaman / $this->tenor_bulan;
+        return $this->hasMany(InstallmentSchedule::class, 'kontrak_id');
     }
 }
